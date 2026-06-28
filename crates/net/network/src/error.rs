@@ -143,8 +143,7 @@ impl SessionError for EthStreamError {
                             P2PHandshakeError::HelloNotInHandshake |
                             P2PHandshakeError::NonHelloMessageInHandshake |
                             P2PHandshakeError::Disconnected(
-                                DisconnectReason::UselessPeer |
-                                    DisconnectReason::IncompatibleP2PProtocolVersion |
+                                DisconnectReason::IncompatibleP2PProtocolVersion |
                                     DisconnectReason::ProtocolBreach
                             )
                     ) | P2PStreamError::UnknownReservedMessageId(_) |
@@ -152,8 +151,7 @@ impl SessionError for EthStreamError {
                         P2PStreamError::ParseSharedCapability(_) |
                         P2PStreamError::CapabilityNotShared |
                         P2PStreamError::Disconnected(
-                            DisconnectReason::UselessPeer |
-                                DisconnectReason::IncompatibleP2PProtocolVersion |
+                            DisconnectReason::IncompatibleP2PProtocolVersion |
                                 DisconnectReason::ProtocolBreach
                         ) |
                         P2PStreamError::MismatchedProtocolVersion { .. }
@@ -315,13 +313,23 @@ mod tests {
 
     #[test]
     fn test_is_fatal_disconnect() {
-        let err = PendingSessionHandshakeError::Eth(EthStreamError::P2PStreamError(
+        // Regression (bnb-chain/reth#175 backport): cross-region peers flag each other as
+        // UselessPeer while still being valid neighbors. UselessPeer must NOT be fatal,
+        // otherwise repeated handshakes remove + ban peers and drain the peer pool.
+        let useless = PendingSessionHandshakeError::Eth(EthStreamError::P2PStreamError(
             P2PStreamError::HandshakeError(P2PHandshakeError::Disconnected(
                 DisconnectReason::UselessPeer,
             )),
         ));
+        assert!(!useless.is_fatal_protocol_error());
 
-        assert!(err.is_fatal_protocol_error());
+        // A genuinely fatal protocol error is still classified as fatal.
+        let fatal = PendingSessionHandshakeError::Eth(EthStreamError::P2PStreamError(
+            P2PStreamError::HandshakeError(P2PHandshakeError::Disconnected(
+                DisconnectReason::ProtocolBreach,
+            )),
+        ));
+        assert!(fatal.is_fatal_protocol_error());
     }
 
     #[test]
